@@ -1,0 +1,10 @@
+export { DashboardOverview } from './overview';
+export { ProjectsPage } from './projects';
+export { TestRunsPage } from './test-runs';
+export { BugsPage } from './bugs';
+export { ReportsPage } from './reports';
+export { SchedulesPage } from './schedules';
+export { IntegrationsPage } from './integrations';
+export { TeamPage } from './team';
+export { SettingsPage } from './settings';
+export { BillingPage } from './billing';

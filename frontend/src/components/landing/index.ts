@@ -1,0 +1,9 @@
+export { Hero } from './hero';
+export { Features } from './features';
+export { HowItWorks } from './how-it-works';
+export { InteractiveDemo } from './interactive-demo';
+export { Pricing } from './pricing';
+export { TargetAudience } from './audience';
+export { BugReportPreview } from './bug-report-preview';
+export { FAQ } from './faq';
+export { CTA } from './cta';
