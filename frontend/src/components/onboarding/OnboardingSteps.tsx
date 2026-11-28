@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useForm, Controller, UseFormRegister } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronRight, CheckCircle2, Globe, Monitor, Smartphone, Tablet, Laptop } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -25,7 +25,6 @@ import {
   type Step5CompleteData,
 } from '@/lib/validations/onboarding';
 import {
-  PROFESSIONAL_ROLES,
   EXPERIENCE_LEVELS,
   TEAM_SIZES,
   ROLES_IN_ORGANIZATION,
@@ -90,45 +89,18 @@ export function Step1PersonalInformation({
 
       <div className="space-y-2">
         <Label htmlFor="professional_role">Professional Role *</Label>
-        <Controller
-          name="professional_role"
-          control={form.control}
-          rules={{ required: true }}
-          render={({ field }) => (
-            <Select
-              onValueChange={field.onChange}
-              defaultValue={field.value}
-              disabled={isLoading}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select your role" />
-              </SelectTrigger>
-              <SelectContent>
-                {PROFESSIONAL_ROLES.map((role) => (
-                  <SelectItem key={role} value={role}>
-                    {role}
-                  </SelectItem>
-                ))}
-                <SelectItem value="Other">Other</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
+        <Input
+          id="professional_role"
+          placeholder="e.g., Software Engineer, QA Engineer, Product Manager"
+          {...form.register('professional_role')}
+          disabled={isLoading}
+          autoComplete="organization-title"
         />
         {form.formState.errors.professional_role && (
           <p className="text-sm text-destructive" role="alert">
             {form.formState.errors.professional_role.message}
           </p>
         )}
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="custom_role">Custom Role (if "Other" selected)</Label>
-        <Input
-          id="custom_role"
-          placeholder="Enter your custom role"
-          {...form.register('custom_role')}
-          disabled={isLoading}
-        />
       </div>
 
       <div className="space-y-2">
@@ -140,7 +112,7 @@ export function Step1PersonalInformation({
           render={({ field }) => (
             <Select
               onValueChange={field.onChange}
-              defaultValue={field.value}
+              value={field.value || undefined}
               disabled={isLoading}
             >
               <SelectTrigger>
@@ -279,7 +251,7 @@ export function Step2Organization({
           render={({ field }) => (
             <Select
               onValueChange={field.onChange}
-              defaultValue={field.value}
+              value={field.value || undefined}
               disabled={isLoading}
             >
               <SelectTrigger>
@@ -312,7 +284,7 @@ export function Step2Organization({
           render={({ field }) => (
             <Select
               onValueChange={field.onChange}
-              defaultValue={field.value}
+              value={field.value || undefined}
               disabled={isLoading}
             >
               <SelectTrigger>
@@ -500,7 +472,7 @@ export function Step3TestingPreferences({
           render={({ field }) => (
             <Select
               onValueChange={field.onChange}
-              defaultValue={field.value}
+              value={field.value || undefined}
               disabled={isLoading}
             >
               <SelectTrigger>
