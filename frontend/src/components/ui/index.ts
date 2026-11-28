@@ -53,6 +53,7 @@ export { ScrollArea, ScrollBar } from './scroll-area';
 export { Collapsible, CollapsibleTrigger, CollapsibleContent } from './collapsible';
 export { Popover, PopoverTrigger, PopoverContent } from './popover';
 export { Label } from './label';
+export { Checkbox } from './checkbox';
 export { Skeleton } from './skeleton';
 export { EmptyState } from './empty-state';
 export { ErrorState } from './error-state';
@@ -60,3 +61,23 @@ export { PageHeader } from './page-header';
 export { Breadcrumbs } from './breadcrumbs';
 export { ConfirmDialog } from './confirm-dialog';
 export { Textarea } from './textarea';
+export {
+  Sidebar,
+  SidebarProvider,
+  SidebarTrigger,
+  SidebarRail,
+  SidebarInset,
+  SidebarInput,
+  SidebarHeader,
+  SidebarFooter,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarGroupContent,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+  SidebarMenuSub,
+  SidebarMenuSubItem,
+  SidebarMenuSubButton,
+} from './sidebar';
