@@ -37,6 +37,9 @@ class ApiClient {
     const controller = new AbortController();
     const requestId = Math.random().toString(36).substring(7);
     this.abortControllers.set(requestId, controller);
+    const cancel = () => controller.abort();
+    if (options.signal?.aborted) cancel();
+    else options.signal?.addEventListener('abort', cancel, { once: true });
 
     try {
       const response = await fetch(url, {
@@ -48,18 +51,18 @@ class ApiClient {
         signal: controller.signal,
       });
 
-      this.abortControllers.delete(requestId);
-
       if (!response.ok) {
-        let errorData: { error?: { code: string; message: string } } = {};
+        let errorData: { error?: { code: string; message: string; details?: { fields?: { location: string[] }[] } } } = {};
         try {
           errorData = await response.json();
         } catch {
           // Ignore JSON parse errors
         }
 
+        const fields = errorData.error?.details?.fields?.map(({location}) =>
+          location.slice(1).join('.').replaceAll('_', ' '));
         const error = new Error(
-          errorData.error?.message || `API error: ${response.status}`
+          fields?.length ? `Check ${fields.join(', ')}.` : errorData.error?.message || `API error: ${response.status}`
         ) as Error & { code?: string; status?: number };
         error.code = errorData.error?.code || 'API_ERROR';
         error.status = response.status;
@@ -72,8 +75,6 @@ class ApiClient {
 
       return response.json();
     } catch (error) {
-      this.abortControllers.delete(requestId);
-
       if (error instanceof Error && error.name === 'AbortError') {
         throw error;
       }
@@ -83,11 +84,14 @@ class ApiClient {
       }
 
       throw new Error('Network error. Please check your connection.') as Error & { code: 'NETWORK_ERROR' };
+    } finally {
+      options.signal?.removeEventListener('abort', cancel);
+      this.abortControllers.delete(requestId);
     }
   }
 
-  async get<T>(endpoint: string): Promise<T> {
-    return this.request<T>(endpoint, { method: 'GET' });
+  async get<T>(endpoint: string, signal?: AbortSignal): Promise<T> {
+    return this.request<T>(endpoint, { method: 'GET', signal });
   }
 
   async post<T>(endpoint: string, data: unknown): Promise<T> {

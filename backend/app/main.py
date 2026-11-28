@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -12,7 +13,8 @@ from app.core.exceptions import (
     generic_exception_handler,
 )
 from app.api.v1.router import api_router
-from app.db.session import init_db, close_db
+from app.db.session import close_db
+from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.logging import LoggingMiddleware
 
@@ -25,7 +27,6 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("application_starting", app_name=settings.app_name, env=settings.app_env)
-    await init_db()
     yield
     logger.info("application_shutting_down")
     await close_db()
@@ -41,6 +42,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RateLimitMiddleware, prefix=settings.api_v1_prefix)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(LoggingMiddleware)
 
@@ -55,6 +57,7 @@ app.add_middleware(
 
 app.add_exception_handler(APIException, api_exception_handler)
 app.add_exception_handler(HTTPException, http_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(Exception, generic_exception_handler)
 
 app.include_router(api_router)

@@ -17,7 +17,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Forward references for relationships
-from app.models.onboarding import Workspace, WorkspaceMember, OnboardingProgress, UserTestingPreferences
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.models.onboarding import Workspace, WorkspaceMember, OnboardingProgress, UserTestingPreferences
 
 
 class Base(DeclarativeBase):
@@ -33,7 +36,7 @@ class Profile(Base):
         comment="References auth.users(id)",
     )
     full_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
     avatar_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     role: Mapped[str] = mapped_column(
         String(50),

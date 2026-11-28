@@ -1,21 +1,18 @@
-from typing import Optional, List, Dict, Any
+from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.profile import Profile
 from app.models.onboarding import (
     Workspace,
-    WorkspaceMember,
     OnboardingProgress,
     UserTestingPreferences,
 )
 from app.schemas.onboarding import (
     WorkspaceCreate,
-    WorkspaceUpdate,
-    OnboardingProgressCreate,
     OnboardingProgressUpdate,
     UserTestingPreferencesCreate,
     UserTestingPreferencesUpdate,
@@ -43,28 +40,16 @@ class OnboardingService:
         self,
         owner_id: UUID,
         workspace_data: WorkspaceCreate,
+        team_size: str | None = None,
     ) -> Workspace:
-        workspace = Workspace(
-            name=workspace_data.name,
-            slug=workspace_data.slug,
-            description=workspace_data.description,
-            owner_id=owner_id,
-        )
-        self.db.add(workspace)
-        await self.db.flush()
+        from uuid import uuid5
+        from app.schemas.workspace import WorkspaceCreate as WorkspaceInput
+        from app.services.workspace_service import create_workspace
 
-        # Add owner as workspace member with 'owner' role
-        member = WorkspaceMember(
-            workspace_id=workspace.id,
-            user_id=owner_id,
-            role="owner",
-            joined_at=func.now(),
-        )
-        self.db.add(member)
-        await self.db.flush()
-
-        logger.info("workspace_created", workspace_id=str(workspace.id), owner_id=str(owner_id))
-        return workspace
+        return await create_workspace(self.db, owner_id, WorkspaceInput(
+            name=workspace_data.name, description=workspace_data.description, team_size=team_size,
+            creation_key=uuid5(owner_id, "onboarding-workspace"),
+        ), getattr(self, "request_id", None))
 
     async def get_workspace(self, workspace_id: UUID) -> Optional[Workspace]:
         result = await self.db.execute(
@@ -79,87 +64,6 @@ class OnboardingService:
             select(Workspace).where(Workspace.slug == slug)
         )
         return result.scalar_one_or_none()
-
-    async def get_user_workspaces(self, user_id: UUID) -> List[Workspace]:
-        result = await self.db.execute(
-            select(Workspace)
-            .join(WorkspaceMember, Workspace.id == WorkspaceMember.workspace_id)
-            .where(WorkspaceMember.user_id == user_id)
-        )
-        return list(result.scalars().all())
-
-    async def update_workspace(
-        self,
-        workspace_id: UUID,
-        workspace_data: WorkspaceUpdate,
-    ) -> Optional[Workspace]:
-        workspace = await self.get_workspace(workspace_id)
-        if not workspace:
-            return None
-
-        update_data = workspace_data.model_dump(exclude_unset=True)
-        for field, value in update_data.items():
-            setattr(workspace, field, value)
-
-        await self.db.flush()
-        await self.db.refresh(workspace)
-        logger.info("workspace_updated", workspace_id=str(workspace_id))
-        return workspace
-
-    async def delete_workspace(self, workspace_id: UUID) -> bool:
-        workspace = await self.get_workspace(workspace_id)
-        if not workspace:
-            return False
-
-        await self.db.delete(workspace)
-        await self.db.flush()
-        logger.info("workspace_deleted", workspace_id=str(workspace_id))
-        return True
-
-    async def add_workspace_member(
-        self,
-        workspace_id: UUID,
-        user_id: UUID,
-        role: str = "member",
-        invited_by: Optional[UUID] = None,
-    ) -> Optional[WorkspaceMember]:
-        # Check if already a member
-        existing = await self.db.execute(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == workspace_id,
-                WorkspaceMember.user_id == user_id,
-            )
-        )
-        if existing.scalar_one_or_none():
-            return None
-
-        member = WorkspaceMember(
-            workspace_id=workspace_id,
-            user_id=user_id,
-            role=role,
-            invited_by=invited_by,
-        )
-        self.db.add(member)
-        await self.db.flush()
-        await self.db.refresh(member)
-        logger.info("workspace_member_added", workspace_id=str(workspace_id), user_id=str(user_id))
-        return member
-
-    async def remove_workspace_member(self, workspace_id: UUID, user_id: UUID) -> bool:
-        result = await self.db.execute(
-            select(WorkspaceMember).where(
-                WorkspaceMember.workspace_id == workspace_id,
-                WorkspaceMember.user_id == user_id,
-            )
-        )
-        member = result.scalar_one_or_none()
-        if not member:
-            return False
-
-        await self.db.delete(member)
-        await self.db.flush()
-        logger.info("workspace_member_removed", workspace_id=str(workspace_id), user_id=str(user_id))
-        return True
 
     # =========================================================================
     # Onboarding Progress Operations
@@ -188,6 +92,9 @@ class OnboardingService:
         return progress
 
     async def get_or_create_onboarding_progress(self, user_id: UUID) -> OnboardingProgress:
+        from app.services.workspace_service import lock_onboarding
+
+        await lock_onboarding(self.db, user_id)
         progress = await self.get_onboarding_progress(user_id)
         if not progress:
             progress = await self.create_onboarding_progress(user_id)
@@ -210,9 +117,24 @@ class OnboardingService:
         return progress
 
     async def complete_onboarding(self, user_id: UUID) -> Optional[OnboardingProgress]:
+        from app.services.workspace_service import lock_onboarding, active_workspace
+        from app.services.activity_service import record_activity
+        from app.services.notification_service import notify
+
+        await lock_onboarding(self.db, user_id)
         progress = await self.get_onboarding_progress(user_id)
-        if not progress:
-            return None
+        if not progress or progress.completed_at:
+            return progress
+        from fastapi import HTTPException
+        if not {1, 2, 3}.issubset(progress.completed_steps):
+            raise HTTPException(409, "Complete the personal, workspace and preferences steps first")
+        selected = await active_workspace(self.db, user_id)
+        if selected is None:
+            raise HTTPException(409, "Create a workspace before completing onboarding")
+        record_activity(self.db, user_id, "onboarding.completed", "profile", user_id,
+                        workspace_id=selected[0].id, request_id=getattr(self, "request_id", None))
+        await notify(self.db, user_id, "onboarding.completed", "Onboarding complete",
+                     "Your dashboard is ready.", action_url="/dashboard", preference="onboarding_updates")
 
         from datetime import datetime, timezone
         progress.current_step = 5
@@ -243,8 +165,7 @@ class OnboardingService:
 
         progress.current_step = max(progress.current_step, 2)
         if 1 not in progress.completed_steps:
-            progress.completed_steps.append(1)
-            progress.completed_steps.sort()
+            progress.completed_steps = sorted([*progress.completed_steps, 1])
 
         progress.personal_information = data.model_dump()
 
@@ -271,22 +192,24 @@ class OnboardingService:
 
         progress.current_step = max(progress.current_step, 3)
         if 2 not in progress.completed_steps:
-            progress.completed_steps.append(2)
-            progress.completed_steps.sort()
+            progress.completed_steps = sorted([*progress.completed_steps, 2])
 
-        progress.organization = data.model_dump()
-
-        # Create workspace if it doesn't exist
-        workspace = await self.get_workspace_by_slug(data.workspace_slug)
-        if not workspace:
-            workspace = await self.create_workspace(
-                owner_id=user_id,
-                workspace_data=WorkspaceCreate(
-                    name=data.workspace_name,
-                    slug=data.workspace_slug,
-                    description=data.workspace_description,
-                ),
-            )
+        previous = progress.organization
+        workspace_id = previous.get("workspace_id")
+        workspace = await self.get_workspace(UUID(workspace_id)) if workspace_id else None
+        if workspace and workspace.owner_id != user_id:
+            workspace = None
+        # Reuse an existing workspace from earlier onboarding revisions only for its owner.
+        if workspace is None and previous.get("workspace_slug"):
+            candidate = await self.get_workspace_by_slug(previous["workspace_slug"])
+            if candidate and candidate.owner_id == user_id:
+                workspace = candidate
+        if workspace is None:
+            workspace = await self.create_workspace(user_id, WorkspaceCreate(
+                name=data.workspace_name, slug=data.workspace_slug,
+                description=data.workspace_description,
+            ), team_size=data.team_size)
+        progress.organization = {**data.model_dump(), "workspace_id": str(workspace.id)}
 
         await self.db.flush()
         await self.db.refresh(progress)
@@ -302,8 +225,7 @@ class OnboardingService:
 
         progress.current_step = max(progress.current_step, 4)
         if 3 not in progress.completed_steps:
-            progress.completed_steps.append(3)
-            progress.completed_steps.sort()
+            progress.completed_steps = sorted([*progress.completed_steps, 3])
 
         progress.testing_preferences = data.model_dump()
 
@@ -350,8 +272,7 @@ class OnboardingService:
 
         progress.current_step = max(progress.current_step, 5)
         if 4 not in progress.completed_steps:
-            progress.completed_steps.append(4)
-            progress.completed_steps.sort()
+            progress.completed_steps = sorted([*progress.completed_steps, 4])
 
         progress.website = data.model_dump()
 
@@ -375,13 +296,12 @@ class OnboardingService:
         user_id: UUID,
         prefs_data: UserTestingPreferencesCreate,
     ) -> UserTestingPreferences:
-        prefs = UserTestingPreferences(
-            user_id=user_id,
-            **prefs_data.model_dump(),
-        )
-        self.db.add(prefs)
-        await self.db.flush()
-        await self.db.refresh(prefs)
+        from sqlalchemy.dialects.postgresql import insert
+
+        await self.db.execute(insert(UserTestingPreferences)
+                              .values(user_id=user_id, **prefs_data.model_dump())
+                              .on_conflict_do_nothing(index_elements=["user_id"]))
+        prefs = await self.get_testing_preferences(user_id)
         logger.info("testing_preferences_created", user_id=str(user_id))
         return prefs
 
@@ -390,9 +310,7 @@ class OnboardingService:
         user_id: UUID,
         prefs_data: UserTestingPreferencesUpdate,
     ) -> Optional[UserTestingPreferences]:
-        prefs = await self.get_testing_preferences(user_id)
-        if not prefs:
-            return None
+        prefs = await self.get_or_create_testing_preferences(user_id)
 
         update_data = prefs_data.model_dump(exclude_unset=True)
         for field, value in update_data.items():

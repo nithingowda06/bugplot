@@ -13,6 +13,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import get_settings
 from app.models.profile import Base
+from app.models import dashboard, onboarding  # Register models with Alembic.
 
 config = context.config
 

@@ -1,10 +1,9 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { User as SupabaseUser, Session } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import { authService } from '@/services/auth.service';
-import type { AuthState, UserProfile } from '@/types/auth';
+import type { AuthState } from '@/types/auth';
 
 interface AuthContextType extends AuthState {
   isAuthenticated: boolean;
@@ -33,10 +32,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loadProfile = useCallback(async (userId: string) => {
     try {
       const profile = await authService.getProfile(userId);
-      setState((prev) => ({ ...prev, profile }));
+      setState((prev) => prev.user?.id === userId ? { ...prev, profile, loading: false } : prev);
     } catch (error) {
       console.error('Failed to load profile:', error);
-      setState((prev) => ({ ...prev, profile: null }));
+      setState((prev) => prev.user?.id === userId ? { ...prev, profile: null, loading: false } : prev);
     }
   }, []);
 
@@ -45,16 +44,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
 
-      if (session?.user) {
-        await loadProfile(session.user.id);
-      }
-
       setState((prev) => ({
         ...prev,
         session,
         user: session?.user ?? null,
-        loading: false,
+        loading: Boolean(session?.user),
       }));
+      if (session?.user) await loadProfile(session.user.id);
     } catch (error) {
       console.error('Auth initialization error:', error);
       setState((prev) => ({ ...prev, loading: false }));
@@ -65,15 +61,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     initializeAuth();
 
     const supabase = createClient();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setState((prev) => ({
         ...prev,
         session,
         user: session?.user ?? null,
+        profile: prev.user?.id === session?.user.id ? prev.profile : null,
+        loading: session?.user ? !prev.profile || prev.user?.id !== session.user.id : false,
       }));
 
       if (session?.user) {
-        await loadProfile(session.user.id);
+        setTimeout(() => { void loadProfile(session.user.id); }, 0);
       } else {
         setState((prev) => ({ ...prev, profile: null }));
       }
@@ -84,7 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     setState((prev) => ({ ...prev, error: null, loading: true }));
-    const { data, error } = await authService.signIn({ email, password });
+    const { error } = await authService.signIn({ email, password });
     if (error) {
       setState((prev) => ({ ...prev, error: error.message, loading: false }));
       return { error };
@@ -99,6 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({ ...prev, error: error.message, loading: false }));
       return { error };
     }
+    if (!data?.session) setState((prev) => ({ ...prev, loading: false }));
     return { error: null };
   };
 
@@ -133,7 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const verifyOtp = async (email: string, token: string) => {
     setState((prev) => ({ ...prev, error: null, loading: true }));
-    const { data, error } = await authService.verifyOtp({ email, token });
+    const { error } = await authService.verifyOtp({ email, token });
     if (error) {
       setState((prev) => ({ ...prev, error: error.message, loading: false }));
       return { error };

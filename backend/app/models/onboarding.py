@@ -26,17 +26,16 @@ class Workspace(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        primary_key=True,
+        primary_key=True, default=uuid.uuid4,
         comment="Workspace unique identifier",
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    slug: Mapped[str] = mapped_column(String(100), nullable=False, unique=True, index=True)
+    slug: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     owner_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     settings: Mapped[Dict[str, Any]] = mapped_column(
         JSONB,
@@ -56,8 +55,15 @@ class Workspace(Base):
         nullable=False,
     )
 
+    avatar_url: Mapped[Optional[str]] = mapped_column(Text)
+    timezone: Mapped[str] = mapped_column(String(64), server_default="UTC")
+    status: Mapped[str] = mapped_column(String(16), server_default="active")
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    creation_key: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    default_testing_preferences: Mapped[Dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+
     # Relationships
-    owner: Mapped["Profile"] = relationship("Profile", foreign_keys=[owner_id])
+    owner: Mapped["Profile"] = relationship("Profile", foreign_keys=[owner_id], back_populates="owned_workspaces")
     members: Mapped[List["WorkspaceMember"]] = relationship(
         "WorkspaceMember",
         back_populates="workspace",
@@ -78,19 +84,17 @@ class WorkspaceMember(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        primary_key=True,
+        primary_key=True, default=uuid.uuid4,
     )
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("workspaces.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     role: Mapped[str] = mapped_column(
         String(50),
@@ -126,7 +130,7 @@ class WorkspaceMember(Base):
 
     # Relationships
     workspace: Mapped["Workspace"] = relationship("Workspace", back_populates="members")
-    user: Mapped["Profile"] = relationship("Profile", foreign_keys=[user_id])
+    user: Mapped["Profile"] = relationship("Profile", foreign_keys=[user_id], back_populates="workspace_memberships")
     inviter: Mapped[Optional["Profile"]] = relationship("Profile", foreign_keys=[invited_by])
 
     __table_args__ = (
@@ -144,14 +148,13 @@ class OnboardingProgress(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        primary_key=True,
+        primary_key=True, default=uuid.uuid4,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
         unique=True,
-        index=True,
     )
     current_step: Mapped[int] = mapped_column(
         Integer,
@@ -220,14 +223,13 @@ class UserTestingPreferences(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        primary_key=True,
+        primary_key=True, default=uuid.uuid4,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("profiles.id", ondelete="CASCADE"),
         nullable=False,
         unique=True,
-        index=True,
     )
     test_types: Mapped[List[str]] = mapped_column(
         ARRAY(String),

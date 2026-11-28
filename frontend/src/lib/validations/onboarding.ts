@@ -15,13 +15,13 @@ export type Step1PersonalInformationData = z.infer<typeof step1PersonalInformati
 
 
 export const step2OrganizationSchema = z.object({
-  workspace_name: z.string().min(1, 'Workspace name is required').max(255),
+  workspace_name: z.string().trim().min(2, 'Enter at least two characters').max(120),
   workspace_slug: z
     .string()
     .min(1, 'Workspace slug is required')
     .max(100)
     .regex(/^[a-z0-9-]+$/, 'Slug can only contain lowercase letters, numbers, and hyphens'),
-  workspace_description: z.string().optional(),
+  workspace_description: z.string().max(2000).optional(),
   role_in_organization: z.string().min(1, 'Role in organization is required').max(100),
   team_size: z.string().min(1, 'Team size is required').max(50),
 });

@@ -100,7 +100,7 @@ class PersonalInformationData(BaseModel):
 class OrganizationData(BaseModel):
     workspace_name: Optional[str] = Field(None, max_length=255)
     workspace_slug: Optional[str] = Field(None, max_length=100, pattern="^[a-z0-9-]+$")
-    workspace_description: Optional[str] = None
+    workspace_description: Optional[str] = Field(None, max_length=2000)
     role_in_organization: Optional[str] = Field(None, max_length=100)
     team_size: Optional[str] = Field(None, max_length=50)
 
@@ -136,12 +136,9 @@ class OnboardingProgressCreate(OnboardingProgressBase):
 
 
 class OnboardingProgressUpdate(BaseModel):
-    current_step: Optional[int] = Field(None, ge=1, le=5)
-    completed_steps: Optional[List[int]] = None
-    personal_information: Optional[Dict[str, Any]] = None
-    organization: Optional[Dict[str, Any]] = None
-    testing_preferences: Optional[Dict[str, Any]] = None
-    website: Optional[Dict[str, Any]] = None
+    model_config = ConfigDict(extra="forbid")
+
+    current_step: int = Field(1, ge=1, le=5)
 
 
 class OnboardingProgressResponse(BaseModel):
@@ -188,15 +185,8 @@ class UserTestingPreferencesCreate(UserTestingPreferencesBase):
     pass
 
 
-class UserTestingPreferencesUpdate(BaseModel):
-    test_types: Optional[List[str]] = None
-    browsers: Optional[List[str]] = None
-    viewports: Optional[List[str]] = None
-    test_frequency: Optional[str] = None
-    notifications_enabled: Optional[bool] = None
-    ai_suggestions_enabled: Optional[bool] = None
-    auto_retry_failed: Optional[bool] = None
-    max_concurrent_tests: Optional[int] = Field(None, ge=1, le=10)
+class UserTestingPreferencesUpdate(UserTestingPreferencesBase):
+    model_config = ConfigDict(extra="forbid")
 
 
 class UserTestingPreferencesResponse(BaseModel):
@@ -230,9 +220,9 @@ class Step1PersonalInformationRequest(BaseModel):
 
 class Step2OrganizationRequest(BaseModel):
     """Step 2: Organization / Workspace"""
-    workspace_name: str = Field(..., min_length=1, max_length=255)
+    workspace_name: str = Field(..., min_length=2, max_length=120)
     workspace_slug: str = Field(..., min_length=1, max_length=100, pattern="^[a-z0-9-]+$")
-    workspace_description: Optional[str] = None
+    workspace_description: Optional[str] = Field(None, max_length=2000)
     role_in_organization: str = Field(..., min_length=1, max_length=100)
     team_size: str = Field(..., min_length=1, max_length=50)
 

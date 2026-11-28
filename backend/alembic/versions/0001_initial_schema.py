@@ -45,8 +45,8 @@ def upgrade() -> None:
         $$ language 'plpgsql';
     """)
 
+    op.execute("DROP TRIGGER IF EXISTS update_profiles_updated_at ON profiles")
     op.execute("""
-        DROP TRIGGER IF EXISTS update_profiles_updated_at ON profiles;
         CREATE TRIGGER update_profiles_updated_at
             BEFORE UPDATE ON profiles
             FOR EACH ROW

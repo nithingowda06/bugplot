@@ -16,8 +16,7 @@ engine = create_async_engine(
     echo=settings.app_debug,
     poolclass=NullPool if settings.app_env == "test" else None,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    **({} if settings.app_env == "test" else {"pool_size": 10, "max_overflow": 20}),
 )
 
 async_session_maker = async_sessionmaker(

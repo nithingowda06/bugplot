@@ -198,7 +198,6 @@ async def validation_exception_handler(request: Request, exc: Exception) -> JSON
     request_id = getattr(request.state, "request_id", None)
     logger.warning(
         "validation_exception",
-        error=str(exc),
         path=request.url.path,
         request_id=request_id,
     )
@@ -208,7 +207,7 @@ async def validation_exception_handler(request: Request, exc: Exception) -> JSON
             error=ErrorDetail(
                 code=ErrorCode.VALIDATION_ERROR,
                 message="Validation failed",
-                details={"error": str(exc)},
+                details={"fields": [{"location": item["loc"], "type": item["type"]} for item in exc.errors()]},
             ),
             request_id=request_id,
         ).model_dump(),

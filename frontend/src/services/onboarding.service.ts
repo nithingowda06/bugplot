@@ -13,25 +13,7 @@ import {
   WorkspaceResponse,
 } from '@/types/onboarding';
 
-const API_BASE = '/api/v1';
-
-async function fetchWithAuth<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-    credentials: 'include',
-  });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: 'Request failed' }));
-    throw new Error(error.message || `HTTP error ${response.status}`);
-  }
-
-  return response.json();
-}
+import { apiClient } from "./api-client";
 
 export const onboardingService = {
   // =========================================================================
@@ -39,24 +21,19 @@ export const onboardingService = {
   // =========================================================================
 
   async getStatus(): Promise<OnboardingStatusResponse> {
-    return fetchWithAuth<OnboardingStatusResponse>('/onboarding/status');
+    return apiClient.get<OnboardingStatusResponse>('/onboarding/status');
   },
 
   async startOnboarding(): Promise<OnboardingProgressData> {
-    return fetchWithAuth<OnboardingProgressData>('/onboarding/start', {
-      method: 'POST',
-    });
+    return apiClient.post<OnboardingProgressData>('/onboarding/start', {});
   },
 
   async getProgress(): Promise<OnboardingProgressData> {
-    return fetchWithAuth<OnboardingProgressData>('/onboarding/progress');
+    return apiClient.get<OnboardingProgressData>('/onboarding/progress');
   },
 
   async updateProgress(data: Partial<OnboardingProgressData>): Promise<OnboardingProgressData> {
-    return fetchWithAuth<OnboardingProgressData>('/onboarding/progress', {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    });
+    return apiClient.patch<OnboardingProgressData>('/onboarding/progress', data);
   },
 
   // =========================================================================
@@ -64,38 +41,23 @@ export const onboardingService = {
   // =========================================================================
 
   async completeStep1(data: Step1PersonalInformationData): Promise<OnboardingProgressData> {
-    return fetchWithAuth<OnboardingProgressData>('/onboarding/personal-information', {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    });
+    return apiClient.patch<OnboardingProgressData>('/onboarding/personal-information', data);
   },
 
   async completeStep2(data: Step2OrganizationData): Promise<OnboardingProgressData> {
-    return fetchWithAuth<OnboardingProgressData>('/onboarding/organization', {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    });
+    return apiClient.patch<OnboardingProgressData>('/onboarding/organization', data);
   },
 
   async completeStep3(data: Step3TestingPreferencesData): Promise<OnboardingProgressData> {
-    return fetchWithAuth<OnboardingProgressData>('/onboarding/testing-preferences', {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    });
+    return apiClient.patch<OnboardingProgressData>('/onboarding/testing-preferences', data);
   },
 
   async completeStep4(data: Step4WebsiteData): Promise<OnboardingProgressData> {
-    return fetchWithAuth<OnboardingProgressData>('/onboarding/website', {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    });
+    return apiClient.patch<OnboardingProgressData>('/onboarding/website', data);
   },
 
   async completeOnboarding(data: Step5CompleteData): Promise<{ success: boolean; message: string }> {
-    return fetchWithAuth<{ success: boolean; message: string }>('/onboarding/complete', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    return apiClient.post<{ success: boolean; message: string }>('/onboarding/complete', data);
   },
 
   // =========================================================================
@@ -103,14 +65,11 @@ export const onboardingService = {
   // =========================================================================
 
   async getPreferences(): Promise<UserTestingPreferencesData> {
-    return fetchWithAuth<UserTestingPreferencesData>('/users/me/preferences');
+    return apiClient.get<UserTestingPreferencesData>('/users/me/preferences');
   },
 
   async updatePreferences(data: Partial<UserTestingPreferencesData>): Promise<UserTestingPreferencesData> {
-    return fetchWithAuth<UserTestingPreferencesData>('/users/me/preferences', {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    });
+    return apiClient.patch<UserTestingPreferencesData>('/users/me/preferences', data);
   },
 
   // =========================================================================
@@ -118,17 +77,14 @@ export const onboardingService = {
   // =========================================================================
 
   async createWorkspace(data: WorkspaceCreateData): Promise<WorkspaceResponse> {
-    return fetchWithAuth<WorkspaceResponse>('/workspaces', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    return apiClient.post<WorkspaceResponse>('/workspaces', data);
   },
 
   async listWorkspaces(): Promise<WorkspaceResponse[]> {
-    return fetchWithAuth<WorkspaceResponse[]>('/workspaces');
+    return apiClient.get<WorkspaceResponse[]>('/workspaces');
   },
 
   async getWorkspace(workspaceId: string): Promise<WorkspaceResponse> {
-    return fetchWithAuth<WorkspaceResponse>(`/workspaces/${workspaceId}`);
+    return apiClient.get<WorkspaceResponse>(`/workspaces/${workspaceId}`);
   },
 };

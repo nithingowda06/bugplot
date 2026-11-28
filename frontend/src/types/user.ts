@@ -12,8 +12,10 @@ export interface UserProfile {
 }
 
 export interface UpdateProfileData {
-  full_name?: string;
-  avatar_url?: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
+  professional_role?: string | null;
+  experience_level?: string | null;
 }
 
 export interface ApiResponse<T = unknown> {

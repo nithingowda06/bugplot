@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator, TypeAdapter, HttpUrl
 
 
 class ProfileBase(BaseModel):
@@ -15,6 +15,13 @@ class ProfileCreate(ProfileBase):
 
 
 class ProfileUpdate(ProfileBase):
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, value):
+        return str(TypeAdapter(HttpUrl).validate_python(value)) if value else None
+
     # Onboarding fields
     professional_role: Optional[str] = Field(None, max_length=100)
     custom_role: Optional[str] = Field(None, max_length=100)

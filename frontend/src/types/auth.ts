@@ -10,6 +10,8 @@ export interface UserProfile {
   account_status: 'active' | 'suspended' | 'banned';
   created_at: string;
   updated_at: string;
+  professional_role?: string | null;
+  experience_level?: string | null;
   last_login_at: string | null;
 }
 

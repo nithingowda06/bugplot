@@ -1,197 +1,57 @@
 # BugPilot AI
 
-> **Ship faster. Break less.**
+BugPilot AI is a website QA workspace. The current implementation includes the Next.js marketing site and dashboard, Supabase authentication, onboarding, and workspace management backed by FastAPI and PostgreSQL.
 
-AI-powered autonomous website testing SaaS platform that helps developers, QA engineers, startups, and software agencies automatically test websites, discover bugs, and generate actionable QA reports.
+Step 4 adds workspace creation and switching, four workspace roles, member directories, archive and restore, workspace activity, an in-app inbox, global search, and account settings. Dashboard metrics, charts, and recent-resource panels show empty or unavailable states until their underlying resources exist. Projects and website management are planned for Step 5.
 
-## 🚀 Features
+## Local setup
 
-- **Autonomous Testing**: AI agents explore your website like real users
-- **Multi-Browser Support**: Chrome, Firefox, Safari, Edge
-- **Responsive Testing**: Mobile, tablet, desktop, ultra-wide viewports
-- **Accessibility Testing**: WCAG 2.1 AA compliance automation
-- **Visual Regression**: Pixel-perfect comparison across browsers
-- **Performance Monitoring**: Core Web Vitals tracking
-- **AI Bug Analysis**: Root cause detection with suggested fixes
-- **Scheduled Testing**: Cron-based automated test runs
-- **Integrations**: GitHub, GitLab, Slack, Jira, Linear, Custom Webhooks
-- **Detailed Reports**: Executive summaries, technical reports, PDF export
+Use Python 3.12, Node.js 22 with pnpm, and a Supabase project. Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`.
 
-## 🏗️ Architecture
+- Set `DATABASE_URL` to a server-side PostgreSQL connection string using `postgresql+asyncpg://`. Use a direct connection or session pooler for migrations. Keep credentials in the backend environment.
+- Set the Supabase project URL, JWT issuer, JWKS endpoint, and asymmetric algorithm. The backend uses the issuer and audience to verify signed access tokens. Set `JWT_ALGORITHM` to the algorithm selected for the Supabase project, such as `RS256` or `ES256`.
+- Set the frontend Supabase publishable key, `NEXT_PUBLIC_API_BASE_URL` including `/api/v1`, and the backend’s `CORS_ALLOWED_ORIGINS`.
+- Configure allowed Supabase redirect URLs for your environment and enable the desired OAuth provider. Apply the existing templates in `supabase/email_templates` for OTP and account emails.
 
-```
-BugPilot AI/
-├── frontend/           # Next.js 14 + TypeScript + Tailwind CSS
-├── backend/            # FastAPI + Python (Step 2)
-├── supabase/           # Database migrations & config (Step 2)
-├── infrastructure/     # Terraform, Docker, Kubernetes (Step 2)
-├── docs/               # Documentation
-└── .github/workflows/  # CI/CD pipelines
+For a fresh Supabase database, run Alembic as the migration owner. Migration 0003 installs the profile signup trigger and profile read policy when the Supabase Auth schema exists. For an existing unversioned installation that applied only the legacy Supabase profile SQL, verify the profile schema and trigger, then stamp revision `0001` before upgrading. If the Step 3 tables already exist without an Alembic revision, compare them with revisions `0001` and `0002` before stamping. Databases already tracked by Alembic can upgrade directly.
+
+```sh
+cd backend
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --reload
 ```
 
-## 🛠️ Tech Stack
-
-### Frontend (Current - Step 1)
-- **Framework**: Next.js 14 with App Router
-- **Language**: TypeScript (strict mode)
-- **Styling**: Tailwind CSS + shadcn/ui
-- **Animations**: Motion (Framer Motion)
-- **Forms**: React Hook Form + Zod
-- **Icons**: Lucide React
-- **Notifications**: Sonner
-
-### Backend (Planned - Step 2)
-- **Framework**: FastAPI (Python)
-- **Database**: PostgreSQL via Supabase
-- **Cache/Queue**: Redis + Celery
-- **Browser Automation**: Playwright
-- **AI Orchestration**: LangGraph
-- **Auth**: JWT + OAuth (GitHub, Google)
-
-## 📦 Getting Started
-
-### Prerequisites
-- Node.js 18.17+
-- pnpm (recommended) or npm
-
-### Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/your-org/bugpilot-ai.git
-cd bugpilot-ai
-
-# Install frontend dependencies
+```sh
 cd frontend
 pnpm install
-
-# Copy environment variables
-cp ../.env.example .env.local
-
-# Start development server
 pnpm dev
 ```
 
-Visit `http://localhost:3000` to see the application.
+The dashboard runs at `http://localhost:3000/dashboard`. The API uses port 8000. Workspace routes authorize each request in FastAPI, and RLS blocks direct browser access to the workspace-domain tables. Use a dedicated server-side database role with workspace-table grants and RLS bypass, or use the managed database owner for local development. Grant the runtime role read and insert access to activity logs and read access to the required fields of `auth.users`. The in-process API rate limiter is per instance. Apply shared rate limits at ingress when deploying multiple instances.
 
-## 🎨 Design System
+Workspace and profile avatars accept HTTP(S) image URLs. Uploads and object storage are outside this step.
 
-- **Dark Mode**: Default theme with full light mode support
-- **Colors**: Indigo/Violet accent palette
-- **Typography**: Geist Sans + Geist Mono
-- **Spacing**: Consistent 4px base unit
-- **Border Radius**: 10px default (rounded-xl)
-- **Animations**: Subtle, purposeful transitions
+## Verification
 
-## 📁 Project Structure (Frontend)
+Run the backend suite against a **disposable local PostgreSQL database** migrated through head. It uses a local test signing key and seeded account records. Set `APP_ENV=test` before running it.
 
-```
-frontend/
-├── src/
-│   ├── app/                    # Next.js App Router pages
-│   │   ├── (auth)/            # Login, signup, password reset
-│   │   ├── (dashboard)/       # Protected dashboard routes
-│   │   ├── (public)/          # Public marketing pages
-│   │   └── layout.tsx         # Root layout with providers
-│   ├── components/
-│   │   ├── ui/                # Reusable UI components (shadcn-based)
-│   │   ├── layout/            # Navbar, Sidebar, Footer
-│   │   ├── landing/           # Landing page sections
-│   │   └── dashboard/         # Dashboard page components
-│   ├── providers/             # React context providers
-│   ├── hooks/                 # Custom React hooks
-│   ├── lib/                   # Utility functions
-│   ├── types/                 # TypeScript type definitions
-│   └── config/                # Configuration constants
-├── public/                    # Static assets
-└── tailwind.config.ts         # Tailwind configuration
+```sh
+cd backend
+python -m pytest -q
 ```
 
-## 🧪 Testing
+The Chromium suite drives the built Next.js app with intercepted Supabase and API requests. Build with fixture configuration for this suite. Build with your own project settings for a deployed application.
 
-```bash
-# Run linting
+```sh
+cd frontend
 pnpm lint
-
-# Type checking
 pnpm type-check
-
-# Format code
-pnpm format
-
-# Production build
-pnpm build
+NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=local-build-placeholder pnpm build
+pnpm exec playwright install chromium
+pnpm test:e2e
 ```
 
-## 🚢 Deployment
-
-### Frontend (Vercel)
-```bash
-# Deploy to Vercel
-vercel --prod
-```
-
-### Backend (Coming in Step 2)
-- Docker containers on Kubernetes
-- Database on Supabase
-- Redis on Upstash/Redis Cloud
-
-## 📋 Roadmap
-
-### Step 1: Frontend Foundation ✅
-- [x] Project initialization & monorepo structure
-- [x] Design system with dark/light mode
-- [x] Navigation & responsive layout
-- [x] Landing page (Hero, Features, Pricing, Demo, FAQ)
-- [x] Dashboard shell (Sidebar, TopNav, Breadcrumbs)
-- [x] All public/auth/dashboard routes
-- [x] Reusable UI component library
-- [x] SEO, accessibility, performance optimization
-
-### Step 2: Backend & Authentication (Planned)
-- [ ] FastAPI backend with PostgreSQL
-- [ ] Supabase integration
-- [ ] JWT authentication + OAuth
-- [ ] User management & RBAC
-- [ ] Database models & migrations
-
-### Step 3: Browser Automation (Planned)
-- [ ] Playwright test runner service
-- [ ] AI agent orchestration with LangGraph
-- [ ] Test execution queue (Celery + Redis)
-- [ ] Real-time test progress via WebSockets
-
-### Step 4: AI Features (Planned)
-- [ ] Autonomous test generation
-- [ ] AI bug analysis & root cause detection
-- [ ] Code fix suggestions
-- [ ] Visual regression detection
-
-### Step 5: Integrations & Polish (Planned)
-- [ ] GitHub/GitLab/Slack/Jira/Linear integrations
-- [ ] Stripe billing & subscription management
-- [ ] Comprehensive test coverage
-- [ ] Documentation & API reference
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 📞 Support
-
-- **Documentation**: [docs.bugpilot.ai](https://docs.bugpilot.ai)
-- **Community**: [GitHub Discussions](https://github.com/bugpilot/discussions)
-- **Email**: support@bugpilot.ai
-- **Twitter**: [@bugpilotai](https://twitter.com/bugpilotai)
-
----
-
-Built with ❤️ for developers who want to ship faster and break less.
+See [Step 4 API documentation](docs/step-4-api.md) and [backend setup](backend/README.md).

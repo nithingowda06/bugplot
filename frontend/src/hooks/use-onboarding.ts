@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
+import { useAuth } from '@/hooks/use-auth';
 import { useRouter } from 'next/navigation';
 import { onboardingService } from '@/services/onboarding.service';
 import {
@@ -38,6 +39,7 @@ interface UseOnboardingReturn {
 }
 
 export function useOnboarding(): UseOnboardingReturn {
+  const { refreshProfile } = useAuth();
   const router = useRouter();
   const [status, setStatus] = useState<OnboardingStatusResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -149,6 +151,7 @@ export function useOnboarding(): UseOnboardingReturn {
     setError(null);
     try {
       await onboardingService.completeOnboarding(data);
+      await refreshProfile();
       toast.success('Onboarding completed!');
       router.push('/dashboard');
       router.refresh();
@@ -160,7 +163,7 @@ export function useOnboarding(): UseOnboardingReturn {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, refreshProfile]);
 
   const updateProgress = useCallback(async (data: Partial<OnboardingProgressData>) => {
     setLoading(true);

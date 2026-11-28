@@ -60,7 +60,7 @@ playwright-report/
 test-results/
 
 # Backend (Python)
-backend/__pycache__/
+__pycache__/
 backend/*.pyc
 backend/.pytest_cache/
 backend/.coverage/

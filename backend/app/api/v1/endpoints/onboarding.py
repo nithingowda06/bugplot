@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Header, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from uuid import UUID
 from typing import Optional
 
@@ -32,8 +32,10 @@ router = APIRouter()
 logger = get_logger(__name__)
 
 
-def get_onboarding_service(db: AsyncSession = Depends(get_db)) -> OnboardingService:
-    return OnboardingService(db)
+def get_onboarding_service(request: Request, db: AsyncSession = Depends(get_db)) -> OnboardingService:
+    service = OnboardingService(db)
+    service.request_id = request.state.request_id
+    return service
 
 
 def get_user_service(db: AsyncSession = Depends(get_db)) -> UserService:
@@ -76,7 +78,7 @@ async def start_onboarding(
 ):
     """Initialize onboarding progress for the current user."""
     user_id = UUID(current_user.id)
-    progress = await onboarding_service.create_onboarding_progress(user_id)
+    progress = await onboarding_service.get_or_create_onboarding_progress(user_id)
     return OnboardingProgressResponse.model_validate(progress)
 
 
@@ -135,6 +137,8 @@ async def complete_onboarding(
     onboarding_service: OnboardingService = Depends(get_onboarding_service),
 ):
     """Step 5: Complete onboarding."""
+    if not data.confirm:
+        raise HTTPException(status_code=422, detail="Confirm onboarding completion")
     user_id = UUID(current_user.id)
     progress = await onboarding_service.complete_onboarding(user_id)
 
@@ -209,92 +213,3 @@ async def update_user_preferences(
             detail="Preferences not found",
         )
     return UserTestingPreferencesResponse.model_validate(prefs)
-
-
-# =============================================================================
-# Workspace Endpoints
-# =============================================================================
-
-@router.post("/workspaces", response_model=WorkspaceResponse, status_code=status.HTTP_201_CREATED)
-async def create_workspace(
-    data: WorkspaceCreate,
-    current_user: AuthenticatedUser = Depends(get_current_active_user),
-    onboarding_service: OnboardingService = Depends(get_onboarding_service),
-):
-    """Create a new workspace."""
-    user_id = UUID(current_user.id)
-    workspace = await onboarding_service.create_workspace(user_id, data)
-    return WorkspaceResponse.model_validate(workspace)
-
-
-@router.get("/workspaces", response_model=list[WorkspaceResponse])
-async def list_user_workspaces(
-    current_user: AuthenticatedUser = Depends(get_current_active_user),
-    onboarding_service: OnboardingService = Depends(get_onboarding_service),
-):
-    """List workspaces for the current user."""
-    user_id = UUID(current_user.id)
-    workspaces = await onboarding_service.get_user_workspaces(user_id)
-    return [WorkspaceResponse.model_validate(w) for w in workspaces]
-
-
-@router.get("/workspaces/{workspace_id}", response_model=WorkspaceResponse)
-async def get_workspace(
-    workspace_id: UUID,
-    current_user: AuthenticatedUser = Depends(get_current_active_user),
-    onboarding_service: OnboardingService = Depends(get_onboarding_service),
-):
-    """Get a specific workspace."""
-    user_id = UUID(current_user.id)
-    workspace = await onboarding_service.get_workspace(workspace_id)
-
-    if not workspace:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Workspace not found",
-        )
-
-    # Check if user is a member
-    is_member = any(m.user_id == user_id for m in workspace.members)
-    if not is_member:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied to this workspace",
-        )
-
-    return WorkspaceResponse.model_validate(workspace)
-
-
-@router.patch("/workspaces/{workspace_id}", response_model=WorkspaceResponse)
-async def update_workspace(
-    workspace_id: UUID,
-    data: WorkspaceCreate,  # Reusing WorkspaceCreate for update (all fields optional in update)
-    current_user: AuthenticatedUser = Depends(get_current_active_user),
-    onboarding_service: OnboardingService = Depends(get_onboarding_service),
-):
-    """Update a workspace."""
-    user_id = UUID(current_user.id)
-    workspace = await onboarding_service.get_workspace(workspace_id)
-
-    if not workspace:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Workspace not found",
-        )
-
-    # Check if user is owner or admin
-    member = next((m for m in workspace.members if m.user_id == user_id), None)
-    if not member or member.role not in ["owner", "admin"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Insufficient permissions to update workspace",
-        )
-
-    # Convert to WorkspaceUpdate
-    from app.schemas.onboarding import WorkspaceUpdate
-    update_data = WorkspaceUpdate(
-        name=data.name,
-        description=data.description,
-    )
-    updated_workspace = await onboarding_service.update_workspace(workspace_id, update_data)
-    return WorkspaceResponse.model_validate(updated_workspace)
