@@ -1,0 +1,8 @@
+{
+  "name": "BugPilot AI",
+  "short_name": "BugPilot",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff"
+}
