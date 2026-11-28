@@ -87,7 +87,7 @@ async def test_dashboard_authentication_and_isolation(api):
     params = {"workspace_id": workspace["id"]}
     response = await client.get("dashboard/overview", params=params, headers=owner)
     assert response.json()["workspace"]["id"] == workspace["id"]
-    assert response.json()["metrics"]["total_websites"]["value"] is None
+    assert response.json()["metrics"]["total_websites"]["value"] == 0
     assert (await client.get("dashboard/overview", params=params, headers=stranger)).status_code == 404
     assert (await client.get(f"workspaces/{workspace['id']}/members", headers=stranger)).status_code == 404
     assert (await client.get("dashboard/activity", params=params, headers=stranger)).status_code == 404

@@ -191,6 +191,8 @@ class OnboardingProgress(Base):
         default=dict,
         server_default="{}",
     )
+    website_project_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    website_discarded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,

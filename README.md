@@ -2,7 +2,7 @@
 
 BugPilot AI is a website QA workspace. The current implementation includes the Next.js marketing site and dashboard, Supabase authentication, onboarding, and workspace management backed by FastAPI and PostgreSQL.
 
-Step 4 adds workspace creation and switching, four workspace roles, member directories, archive and restore, workspace activity, an in-app inbox, global search, and account settings. Dashboard metrics, charts, and recent-resource panels show empty or unavailable states until their underlying resources exist. Projects and website management are planned for Step 5.
+Step 4 adds workspace creation and switching, four workspace roles, member directories, archive and restore, workspace activity, an in-app inbox, global search, and account settings. Step 5 adds PostgreSQL-backed website projects, environments, scope, testing defaults, onboarding draft conversion, and project activity. The dashboard reports real project counts and activity. Testing metrics remain unavailable until their underlying modules exist.
 
 ## Local setup
 
@@ -32,7 +32,7 @@ pnpm dev
 
 The dashboard runs at `http://localhost:3000/dashboard`. The API uses port 8000. Workspace routes authorize each request in FastAPI, and RLS blocks direct browser access to the workspace-domain tables. Use a dedicated server-side database role with workspace-table grants and RLS bypass, or use the managed database owner for local development. Grant the runtime role read and insert access to activity logs and read access to the required fields of `auth.users`. The in-process API rate limiter is per instance. Apply shared rate limits at ingress when deploying multiple instances.
 
-Workspace and profile avatars accept HTTP(S) image URLs. Uploads and object storage are outside this step.
+Workspace and profile avatars accept HTTP(S) image URLs. Project settings store an optional avatar URL and use initials in the current UI. Project creation and configuration do not resolve DNS or fetch user-specified websites. Run `alembic upgrade head` to apply the Step 5 migration. If you use a dedicated API database role, extend its table grants to the new project and environment tables, tag records, and project configuration tables.
 
 ## Verification
 
@@ -55,3 +55,5 @@ pnpm test:e2e
 ```
 
 See [Step 4 API documentation](docs/step-4-api.md) and [backend setup](backend/README.md).
+
+See [Step 5 project API](docs/step-5-api.md) and the [Step 5 file inventory](docs/step-5-files.md).

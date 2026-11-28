@@ -18,12 +18,14 @@ def record_activity(db, actor_id: UUID, event: str, resource_type: str, resource
 
 
 async def list_activity(db, workspace_id, page, limit, q=None, event=None, start: date | None = None,
-                        end: date | None = None):
+                        end: date | None = None, *, resource_id=None):
     if start and end and start > end:
         raise HTTPException(422, "Start date must precede the end date")
     query = select(ActivityLog, Profile.full_name).outerjoin(
         Profile, Profile.id == ActivityLog.actor_user_id
     ).where(ActivityLog.workspace_id == workspace_id)
+    if resource_id is not None:
+        query = query.where(ActivityLog.resource_type == "project", ActivityLog.resource_id == resource_id)
     if q:
         query = query.where(or_(ActivityLog.event_type.icontains(q, autoescape=True),
                                 Profile.full_name.icontains(q, autoescape=True)))

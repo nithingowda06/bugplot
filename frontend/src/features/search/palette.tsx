@@ -18,7 +18,7 @@ import { apiClient } from '@/services/api-client';
 interface Result {
   label: string;
   href: string;
-  type: 'workspace' | 'navigation';
+  type: 'workspace' | 'navigation' | 'project';
 }
 
 export function SearchPalette() {
@@ -73,7 +73,7 @@ export function SearchPalette() {
         <DialogContent>
           <DialogTitle>Search BugPilot</DialogTitle>
           <DialogDescription className="sr-only">
-            Find a workspace or application page.
+            Find a project, workspace, or application page.
           </DialogDescription>
           <input
             className={fieldClass}

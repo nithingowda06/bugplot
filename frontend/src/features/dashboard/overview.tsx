@@ -41,9 +41,24 @@ import {
 } from '@/features/workspaces/context';
 import { Empty, ErrorMessage, fieldClass, panelClass } from './ui';
 
+import { WebsiteDraftCard } from '@/features/projects/list';
+
 const metrics = [
   ['total_websites', 'Total websites', Globe, 'Websites registered in this workspace.'],
   ['active_websites', 'Active websites', Activity, 'Registered websites currently active.'],
+  ['archived_projects', 'Archived projects', Globe, 'Projects retained in the workspace archive.'],
+  [
+    'verified_projects',
+    'Verified projects',
+    Globe,
+    'Active projects with all active environments verified.',
+  ],
+  [
+    'pending_projects',
+    'Awaiting verification',
+    Globe,
+    'Active projects with an environment awaiting successful verification.',
+  ],
   ['total_test_runs', 'Total test runs', Zap, 'Test runs started during the selected period.'],
   ['passed_tests', 'Passed tests', Check, 'Individual test results that passed.'],
   ['failed_tests', 'Failed tests', X, 'Individual test results that failed.'],
@@ -127,7 +142,7 @@ const checklist = [
   ['email_verified', 'Verify email', '/dashboard/settings/security'],
   ['onboarding_completed', 'Complete onboarding', '/onboarding'],
   ['workspace_created', 'Create a workspace', '/dashboard/workspaces'],
-  ['website_added', 'Add your first website'],
+  ['website_added', 'Add your first website', '/dashboard/projects'],
   ['website_verified', 'Verify website ownership'],
   ['suite_configured', 'Configure your first test suite'],
   ['test_run', 'Run your first automated test'],
@@ -336,17 +351,14 @@ export function DashboardOverview() {
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <HelpTooltip>
-            <TooltipTrigger asChild>
-              <span tabIndex={0}>
-                <Button disabled variant="outline">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add Website
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>Website management becomes available with Projects.</TooltipContent>
-          </HelpTooltip>
+          {activeWorkspace?.permissions.includes('project:write') && (
+            <Button asChild variant="outline">
+              <Link href="/dashboard/projects/new">
+                <Plus className="mr-2 h-4 w-4" />
+                Add Website
+              </Link>
+            </Button>
+          )}
           <HelpTooltip>
             <TooltipTrigger asChild>
               <span tabIndex={0}>
@@ -374,6 +386,7 @@ export function DashboardOverview() {
           </Button>
         </section>
       )}
+      <WebsiteDraftCard />
       <Checklist />
       {(activeWorkspace || loading) && (
         <>
@@ -494,7 +507,7 @@ export function DashboardOverview() {
                     </Link>,
                   ],
                 }))}
-                empty="Projects will appear here when website management becomes available."
+                empty="No projects in this workspace yet."
               />
               <RecentTable
                 title="Recent test runs"

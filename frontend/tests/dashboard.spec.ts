@@ -24,13 +24,16 @@ function workspace(id: string, name: string, role = 'owner') {
     status: 'active',
     timezone: 'UTC',
     default_testing_preferences: {},
-    permissions: role === 'owner' ? ['read', 'settings:write', 'lifecycle:write'] : ['read'],
+    permissions:
+      role === 'owner'
+        ? ['read', 'settings:write', 'lifecycle:write', 'project:write', 'project:archive']
+        : ['read'],
   };
 }
 
 async function stub(
   page: Page,
-  opts: { viewer?: boolean; failNext?: boolean; delay?: number } = {}
+  opts: { viewer?: boolean; failNext?: boolean; delay?: number; draft?: boolean } = {}
 ) {
   let failNext = opts.failNext;
   const workspaces = [
@@ -47,6 +50,49 @@ async function stub(
     getting_started_dismissed: false,
     notification_preferences: { workspace_updates: true, onboarding_updates: true },
   };
+  let websiteDraft = opts.draft
+    ? {
+        name: 'Release Portal',
+        url: 'https://example.com/',
+        description: 'Saved onboarding website',
+      }
+    : null;
+  const projectId = 'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee';
+  const project = {
+    id: projectId,
+    name: 'Release Portal',
+    workspace_id: first,
+    website_url: 'https://example.com/',
+    description: '',
+    application_type: 'other',
+    tags: [],
+    avatar_url: null,
+    environment_count: 1,
+    status: 'active',
+    verification_status: 'unverified',
+    created_at: '2025-01-01T00:00:00Z',
+    updated_at: '2025-01-01T00:00:00Z',
+    authorization_declared_at: '2025-01-01T00:00:00Z',
+    authorization_terms_version: 'step-5',
+  };
+  const environments = [
+    {
+      id: 'primary',
+      name: 'Production',
+      base_url: project.website_url,
+      environment_type: 'production',
+      is_default: true,
+      status: 'active',
+      verification_status: 'unverified',
+    },
+  ];
+  const testing = { max_pages: 25, max_duration_seconds: 300, browsers: ['chromium'] };
+  const scope = {
+    allowed_origins: ['https://example.com'],
+    included_paths: ['/'],
+    excluded_paths: ['/logout'],
+  };
+  let hasProject = false;
   let unread = 1;
   const session = {
     access_token: 'fixture-token',
@@ -80,6 +126,71 @@ async function stub(
     };
     const reply = (json: unknown, status = 200) => route.fulfill({ json, status, headers: cors });
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (path === '/onboarding/website-draft') return reply({ draft: websiteDraft });
+    if (path.endsWith('/projects') || path === '/onboarding/website-draft/convert') {
+      if (method === 'POST') {
+        const data = route.request().postDataJSON();
+        expect(data.authorization_confirmed).toBe(true);
+        expect(data.creation_key).toBeTruthy();
+        if (path.includes('convert')) {
+          expect(data.workspace_id).toBe(first);
+          websiteDraft = null;
+        }
+        Object.assign(project, { name: data.name, website_url: data.website_url, tags: data.tags });
+        hasProject = true;
+        return reply(project, 201);
+      }
+      const matching =
+        hasProject &&
+        path.includes(first) &&
+        project.name.toLowerCase().includes((url.searchParams.get('q') ?? '').toLowerCase());
+      return reply({
+        items: matching ? [project] : [],
+        page: Number(url.searchParams.get('page') || 1),
+        has_more: matching && !url.searchParams.has('page'),
+        summary: {
+          total: matching ? 1 : 0,
+          active: matching ? 1 : 0,
+          pending: matching ? 1 : 0,
+          archived: 0,
+          verified: 0,
+        },
+      });
+    }
+    if (path.startsWith('/projects/')) {
+      const resource = path.split('/').slice(3).join('/');
+      if (resource === 'overview')
+        return reply({ project, environments, activity: [], testing_preferences: testing });
+      if (resource === 'environments') {
+        if (method === 'POST') {
+          const row = {
+            ...route.request().postDataJSON(),
+            id: 'preview',
+            status: 'active',
+            is_default: false,
+            verification_status: 'unverified',
+          };
+          environments.push(row);
+          project.environment_count = environments.length;
+          return reply(row, 201);
+        }
+        return reply({ items: environments, page: 1, has_more: false });
+      }
+      if (
+        resource === 'testing-preferences' ||
+        resource === 'scope' ||
+        resource === 'notification-preferences'
+      ) {
+        const data =
+          resource === 'testing-preferences' ? testing : resource === 'scope' ? scope : {};
+        if (method === 'PATCH') Object.assign(data, route.request().postDataJSON());
+        return reply(data);
+      }
+      if (resource === 'archive' || resource === 'restore')
+        project.status = resource === 'archive' ? 'archived' : 'active';
+      if (method === 'PATCH') Object.assign(project, route.request().postDataJSON());
+      return reply(project);
+    }
     if (path === '/users/me/ui-preferences') {
       if (method === 'PATCH') Object.assign(prefs, route.request().postDataJSON());
       return reply(prefs);
@@ -178,10 +289,8 @@ test('dashboard loading, unavailable metrics, empty states, and request recovery
   await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeVisible();
   await expect(page.getByText('Dashboard data unavailable')).toBeVisible();
   await page.getByRole('button', { name: 'Retry' }).click();
-  await expect(page.getByText('Not available', { exact: true })).toHaveCount(8);
-  await expect(
-    page.getByText('Projects will appear here when website management becomes available.')
-  ).toBeVisible();
+  await expect(page.getByText('Not available', { exact: true })).toHaveCount(11);
+  await expect(page.getByText('No projects in this workspace yet.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'New Test Run' })).toBeDisabled();
   await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Restore checklist' })).toBeVisible();
@@ -192,11 +301,11 @@ test('workspace switching refreshes scoped queries and hides old data while pend
 }) => {
   const { seen } = await stub(page);
   await page.goto('/dashboard');
-  await expect(page.getByText('Not available', { exact: true })).toHaveCount(8);
+  await expect(page.getByText('Not available', { exact: true })).toHaveCount(11);
   await page.getByRole('button', { name: 'North Studio' }).click();
   await page.getByRole('button', { name: /South Studio/ }).click();
   await expect(page.getByRole('button', { name: 'South Studio', exact: true })).toBeVisible();
-  await expect(page.getByText('Not available', { exact: true })).toHaveCount(8);
+  await expect(page.getByText('Not available', { exact: true })).toHaveCount(11);
   await page.getByRole('button', { name: 'South Studio', exact: true }).click();
   await page.getByRole('button', { name: /North Studio/ }).click();
   await expect.poll(() => seen.filter((id) => id === first).length).toBeGreaterThan(1);
@@ -243,4 +352,88 @@ test('notification center, keyboard search, mobile navigation and theme', async 
   await expect(page.getByRole('option', { name: /South Studio/ })).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'South Studio' })).toBeVisible();
+});
+
+test('converts a website draft and manages its project without visiting the website', async ({
+  page,
+}) => {
+  await stub(page, { draft: true });
+  const targetRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('https://example.com/')) targetRequests.push(request.url());
+  });
+  await page.goto('/dashboard/projects');
+  await expect(page.getByText('No projects match these filters.')).toBeVisible();
+  await page.getByRole('link', { name: 'Continue setup' }).click();
+  await expect(page.getByLabel('Project name')).toHaveValue('Release Portal');
+  await page.getByLabel('Website URL').fill('ftp://example.com');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByText('Use an HTTP or HTTPS URL')).toBeVisible();
+  await page.getByLabel('Website URL').fill('https://example.com/');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByLabel('Base URL')).toHaveValue('https://example.com/');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('checkbox', { name: /I own this website/ }).check();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Create project', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Release Portal', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Verify website' }).click();
+  await expect(page.getByRole('dialog', { name: /Step 6/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Environments', exact: true }).click();
+  await page.getByRole('button', { name: 'Add environment' }).click();
+  await page.getByLabel('Environment name').fill('Preview');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('heading', { name: 'Preview', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Edit project' }).click();
+  await page.getByLabel('Project name').fill('Updated Portal');
+  await page.getByRole('button', { name: 'Save changes' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Updated Portal' })).toBeVisible();
+  const scope = page
+    .locator('form')
+    .filter({ has: page.getByRole('heading', { name: 'Testing scope', exact: true }) });
+  await scope
+    .getByLabel('Proposed allowed origins')
+    .fill('https://example.com, https://example.org');
+  await scope.getByRole('button', { name: 'Save changes' }).click();
+  await expect(scope.getByText('Changes saved.')).toBeVisible();
+  await page.getByRole('button', { name: /^archive project$/i }).first().click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^archive project$/i })
+    .click();
+  await expect(
+    page.getByRole('button', { name: /^restore project$/i }).first()
+  ).toBeVisible();
+  await page.getByRole('button', { name: /^restore project$/i }).first().click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^restore project$/i })
+    .click();
+  await expect(page.getByRole('link', { name: 'Edit project', exact: true })).toBeVisible();
+  await page.goto('/dashboard/projects');
+  await expect(page.getByRole('heading', { name: 'Updated Portal', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'List view' }).click();
+  await expect(page.getByRole('table')).toContainText('Updated Portal');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('Page 2')).toBeVisible();
+  await page.getByLabel('Search projects').fill('no match');
+  await page.getByLabel('Sort by').selectOption('name_desc');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page).toHaveURL(/q=no\+match.*sort=name_desc/);
+  await expect(page.getByText('No projects match these filters.')).toBeVisible();
+  expect(targetRequests).toEqual([]);
+});
+
+test('project directory hides create controls from a read-only workspace member', async ({
+  page,
+}) => {
+  await stub(page, { viewer: true, draft: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dashboard/projects');
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Create project', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Continue setup' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
 });

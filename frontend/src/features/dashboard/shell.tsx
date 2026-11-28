@@ -148,7 +148,7 @@ function Navigation({ collapsed = false, close }: { collapsed?: boolean; close?:
     {
       name: 'Testing',
       items: [
-        { label: 'Projects', icon: Folder },
+        { label: 'Projects', icon: Folder, href: '/dashboard/projects' },
         { label: 'Test Runs', icon: Zap },
         { label: 'Test Suites', icon: ListChecks },
         { label: 'Bugs', icon: Bug },
