@@ -38,3 +38,11 @@ async def update_current_user_profile(
 
     logger.info("profile_updated_via_api", user_id=current_user.id)
     return UserProfileResponse.model_validate(updated_profile)
+
+
+@router.get("/me/preferences", response_model=UserProfileResponse)
+async def get_current_user_preferences(
+    profile: ProfileResponse = Depends(get_current_profile),
+):
+    """Get current user profile with onboarding fields (alias for /me)."""
+    return UserProfileResponse.model_validate(profile)

@@ -15,7 +15,10 @@ class ProfileCreate(ProfileBase):
 
 
 class ProfileUpdate(ProfileBase):
-    pass
+    # Onboarding fields
+    professional_role: Optional[str] = Field(None, max_length=100)
+    custom_role: Optional[str] = Field(None, max_length=100)
+    experience_level: Optional[str] = Field(None, max_length=50)
 
 
 class ProfileResponse(ProfileBase):
@@ -26,6 +29,9 @@ class ProfileResponse(ProfileBase):
     role: str
     onboarding_completed: bool
     account_status: str
+    professional_role: Optional[str] = None
+    custom_role: Optional[str] = None
+    experience_level: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     last_login_at: Optional[datetime] = None
@@ -41,6 +47,9 @@ class UserProfileResponse(BaseModel):
     role: str
     onboarding_completed: bool
     account_status: str
+    professional_role: Optional[str] = None
+    custom_role: Optional[str] = None
+    experience_level: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     last_login_at: Optional[datetime] = None

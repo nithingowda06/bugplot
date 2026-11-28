@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, List
 
 from sqlalchemy import (
     DateTime,
@@ -15,6 +15,9 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# Forward references for relationships
+from app.models.onboarding import Workspace, WorkspaceMember, OnboardingProgress, UserTestingPreferences
 
 
 class Base(DeclarativeBase):
@@ -49,6 +52,10 @@ class Profile(Base):
         nullable=False,
         comment="Account status: active, suspended, banned",
     )
+    # Onboarding fields
+    professional_role: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    custom_role: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    experience_level: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -63,6 +70,30 @@ class Profile(Base):
     last_login_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+    # Relationships
+    owned_workspaces: Mapped[List["Workspace"]] = relationship(
+        "Workspace",
+        foreign_keys="Workspace.owner_id",
+        back_populates="owner",
+    )
+    workspace_memberships: Mapped[List["WorkspaceMember"]] = relationship(
+        "WorkspaceMember",
+        foreign_keys="WorkspaceMember.user_id",
+        back_populates="user",
+    )
+    onboarding_progress: Mapped[Optional["OnboardingProgress"]] = relationship(
+        "OnboardingProgress",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    testing_preferences: Mapped[Optional["UserTestingPreferences"]] = relationship(
+        "UserTestingPreferences",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
     )
 
     __table_args__ = (

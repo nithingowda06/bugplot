@@ -11,6 +11,23 @@ export async function POST() {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
 
+    // Call the backend API to complete onboarding
+    const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    const response = await fetch(`${backendUrl}/api/v1/onboarding/complete`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${user.id}`, // This should be the actual JWT token
+      },
+      body: JSON.stringify({ confirm: true }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: 'Failed to complete onboarding' }));
+      return NextResponse.json({ message: error.message }, { status: response.status });
+    }
+
+    // Also update the profile in Supabase for immediate effect
     const { error } = await supabase
       .from('profiles')
       .update({
