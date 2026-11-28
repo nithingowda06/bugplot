@@ -143,7 +143,7 @@ const checklist = [
   ['onboarding_completed', 'Complete onboarding', '/onboarding'],
   ['workspace_created', 'Create a workspace', '/dashboard/workspaces'],
   ['website_added', 'Add your first website', '/dashboard/projects'],
-  ['website_verified', 'Verify website ownership'],
+  ['website_verified', 'Verify website ownership', '/dashboard/projects'],
   ['suite_configured', 'Configure your first test suite'],
   ['test_run', 'Run your first automated test'],
   ['report_reviewed', 'Review your first QA report'],

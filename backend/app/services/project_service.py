@@ -22,13 +22,15 @@ def fields(row, *, omit=()):
 
 def verification_summary():
     active = Environment.project_id == Project.id, Environment.status == "active"
-    statuses = {status: exists().where(*active, Environment.verification_status == status)
-                for status in ("pending", "failed", "expired", "verified")}
+    from app.services.verification_service import effective_status_expression
+    effective = effective_status_expression(Environment)
+    statuses = {status: exists().where(*active, effective == status)
+                for status in ("pending", "failed", "expired", "verified", "revoked")}
     from sqlalchemy import case
     return case(
-        (statuses["verified"] & ~exists().where(*active, Environment.verification_status != "verified"), "verified"),
+        (statuses["verified"] & ~exists().where(*active, effective != "verified"), "verified"),
         (statuses["pending"], "pending"), (statuses["failed"], "failed"), (statuses["expired"], "expired"),
-        else_="unverified",
+        (statuses["revoked"], "revoked"), else_="unverified",
     )
 
 

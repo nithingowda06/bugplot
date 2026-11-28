@@ -4,13 +4,6 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import {
   Empty,
   ErrorMessage,
   Loading,
@@ -42,6 +35,7 @@ import {
   type ConfigurationKind,
 } from './forms';
 import { LifecycleAction, ProjectBadges } from './list';
+import { verificationPath } from './verification';
 
 const tabs = [
   ['', 'Overview'],
@@ -51,6 +45,7 @@ const tabs = [
   ['bugs', 'Bugs'],
   ['reports', 'Reports'],
   ['activity', 'Activity'],
+  ['verification', 'Verification'],
   ['settings', 'Settings'],
 ] as const;
 
@@ -77,7 +72,6 @@ function Events({ items }: { items: Event[] }) {
 function OverviewPanel({ id }: { id: string }) {
   const query = useProjectQuery<Overview>(id, '/overview');
   const [selected, setSelected] = useState('');
-  const [verificationOpen, setVerificationOpen] = useState(false);
   if (query.isPending) return <Loading />;
   if (query.isError) return <ErrorMessage error={query.error} />;
   const { project, environments, activity, testing_preferences: testing } = query.data;
@@ -112,22 +106,9 @@ function OverviewPanel({ id }: { id: string }) {
               <p className="text-sm">
                 Verify authorization for this environment before automated testing.
               </p>
-              <Dialog open={verificationOpen} onOpenChange={setVerificationOpen}>
-                <DialogTrigger asChild>
-                  <Button size="sm" variant="outline">
-                    Verify website
-                  </Button>
-                </DialogTrigger>
-                {verificationOpen && (
-                  <DialogContent>
-                    <DialogTitle>Step 6 · Website verification</DialogTitle>
-                    <DialogDescription>
-                      Ownership verification will be available in Step 6. This environment remains
-                      unverified until that process succeeds.
-                    </DialogDescription>
-                  </DialogContent>
-                )}
-              </Dialog>
+              <Button asChild size="sm" variant="outline">
+                <Link href={verificationPath(id, environment.id)}>Verify website</Link>
+              </Button>
             </div>
           )}
         </section>
@@ -358,6 +339,9 @@ function EnvironmentsPanel({ project, write }: { project: Project; write: boolea
             <p className="text-sm capitalize text-muted-foreground">
               {row.environment_type} · {row.status} · {row.verification_status}
             </p>
+            <Link href={verificationPath(project.id, row.id)} className="text-sm text-primary">
+              Verification details
+            </Link>
             {row.description && <p className="text-sm">{row.description}</p>}
             {write && (
               <div className="flex flex-wrap gap-2">
@@ -465,6 +449,9 @@ function SettingsPanel({
   const save = useProjectMutation<Project>();
   return (
     <div className="max-w-3xl space-y-4">
+      <Link href={verificationPath(project.id)} className="text-sm text-primary">
+        Manage website verification
+      </Link>
       <EditForm
         title="General"
         disabled={!write}

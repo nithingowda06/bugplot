@@ -8,4 +8,4 @@ Development serves Swagger at `/docs` and ReDoc at `/redoc`. See the [Step 4 API
 
 Use the direct database connection or session pooler when applying migrations. Keep PostgreSQL credentials and the runtime database role server-side. The workspace permission checks live in `app/dependencies/workspace.py` and `app/core/permissions.py`. New workspace-scoped routes should use those checks, including an active status requirement for writes.
 
-Run `APP_ENV=test python -m pytest -q` against a disposable migrated PostgreSQL database. The API tests generate signed access tokens locally and replace the remote JWKS fetch.
+Run `APP_ENV=test ./.venv/bin/python -m pytest -q` against a disposable migrated PostgreSQL database. The API tests generate signed access tokens locally and replace the remote JWKS fetch.

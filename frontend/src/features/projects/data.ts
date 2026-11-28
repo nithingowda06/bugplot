@@ -16,7 +16,14 @@ export const applications = {
   other: 'Other',
 };
 export const environmentTypes = ['development', 'staging', 'production', 'preview', 'qa', 'other'];
-export const verificationStates = ['unverified', 'pending', 'verified', 'failed', 'expired'];
+export const verificationStates = [
+  'unverified',
+  'pending',
+  'verified',
+  'failed',
+  'expired',
+  'revoked',
+];
 export const projectPath = (id: string) => `/dashboard/projects/${id}`;
 export const endpoint = (id: string) => `/projects/${id}`;
 export const directory = (workspace: string) => `/workspaces/${workspace}/projects`;

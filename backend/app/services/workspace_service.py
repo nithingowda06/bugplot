@@ -102,6 +102,19 @@ async def archive_workspace(db, workspace, user_id, replacement_id, request_id):
         raise HTTPException(409, "Select another accessible active workspace before archiving")
     workspace.status = "archived"
     workspace.archived_at = datetime.now(timezone.utc)
+    from app.models.project import Project, ProjectEnvironment
+    from app.models.verification import VerificationChallenge
+
+    await db.execute(update(VerificationChallenge).where(
+        VerificationChallenge.workspace_id == workspace.id,
+        VerificationChallenge.status.in_(("pending", "verified")),
+    ).values(status="revoked", revoked_at=workspace.archived_at))
+    await db.execute(update(ProjectEnvironment).where(
+        ProjectEnvironment.project_id.in_(select(Project.id).where(Project.workspace_id == workspace.id)),
+        ProjectEnvironment.active_verification_id.is_not(None),
+    ).values(active_verification_id=None, verification_status="revoked",
+             verification_method=None, verified_at=None, verification_expires_at=None))
+
     await db.execute(update(UserPreferences).where(UserPreferences.active_workspace_id == workspace.id)
                      .values(active_workspace_id=None))
     await db.execute(update(UserPreferences).where(UserPreferences.default_workspace_id == workspace.id)

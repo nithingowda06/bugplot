@@ -13,7 +13,7 @@ PublicUrl = Annotated[str, AfterValidator(normalize_url)]
 ApplicationType = Literal["saas", "ecommerce", "business", "portfolio", "web", "admin", "api", "education", "other"]
 EnvironmentType = Literal["development", "staging", "production", "preview", "qa", "other"]
 Status = Literal["active", "archived"]
-Verification = Literal["unverified", "pending", "verified", "failed", "expired"]
+Verification = Literal["unverified", "pending", "verified", "failed", "expired", "revoked"]
 TERMS_VERSION = "2026-11-step-5"
 
 

@@ -17,6 +17,7 @@ from app.schemas.project import (
     Status, TagCreate, TestingPreferences, Verification,
 )
 from app.services.activity_service import list_activity
+from app.services.verification_service import effective_status_expression, invalidate
 from app.services.project_service import configuration, create_project, event, fields, project_rows, replace_tags, summary, verification_summary
 
 router = APIRouter()
@@ -99,6 +100,9 @@ async def transition(project, status, request, db, user):
     if project.status != status:
         project.status = status
         project.archived_at = datetime.now(timezone.utc) if status == "archived" else None
+        if status == "archived":
+            for env in await db.scalars(select(ProjectEnvironment).where(ProjectEnvironment.project_id == project.id)):
+                await invalidate(db, env)
         await db.flush()
         await event(db, project, UUID(user.id), request, "project.archived" if status == "archived" else "project.restored",
                     notification=True)
@@ -118,10 +122,10 @@ async def restore(request: Request, project: Lifecycle, db: Db, user: User):
 
 @router.get("/projects/{project_id}/overview")
 async def overview(project: Read, db: Db):
-    environments = (await db.scalars(select(ProjectEnvironment).where(ProjectEnvironment.project_id == project.id,
+    environments = (await db.execute(select(ProjectEnvironment, effective_status_expression(ProjectEnvironment)).where(ProjectEnvironment.project_id == project.id,
                                                                       ProjectEnvironment.status == "active")
                                     .order_by(ProjectEnvironment.is_default.desc(), ProjectEnvironment.name))).all()
-    return {"project": await project_response(db, project.id), "environments": [fields(row) for row in environments],
+    return {"project": await project_response(db, project.id), "environments": [{**fields(row), "verification_status": status} for row, status in environments],
             "testing_preferences": await configuration(db, ProjectTestingPreferences, project.id),
             "activity": (await list_activity(db, project.workspace_id, 1, 5, resource_id=project.id))["items"],
             "metrics": dict.fromkeys(("test_runs", "passed", "failed", "open_bugs", "critical_bugs",

@@ -26,7 +26,14 @@ function workspace(id: string, name: string, role = 'owner') {
     default_testing_preferences: {},
     permissions:
       role === 'owner'
-        ? ['read', 'settings:write', 'lifecycle:write', 'project:write', 'project:archive']
+        ? [
+            'read',
+            'settings:write',
+            'lifecycle:write',
+            'project:write',
+            'project:archive',
+            'verification:write',
+          ]
         : ['read'],
   };
 }
@@ -92,6 +99,22 @@ async function stub(
     included_paths: ['/'],
     excluded_paths: ['/logout'],
   };
+  let authorized = false;
+  let verificationStatus = 'unverified';
+  let activeChallenge: {
+    id: string;
+    verification_method: string;
+    expires_at: string;
+    status: string;
+  } | null = null;
+  let verificationAttempts = 0;
+  const verificationHistory: {
+    id: string;
+    verification_method: string;
+    status: string;
+    created_at: string;
+    safe_error_message: string | null;
+  }[] = [];
   let hasProject = false;
   let unread = 1;
   const session = {
@@ -159,6 +182,88 @@ async function stub(
     }
     if (path.startsWith('/projects/')) {
       const resource = path.split('/').slice(3).join('/');
+      if (resource.startsWith('environments/primary/')) {
+        const action = resource.slice('environments/primary/'.length);
+        if (action === 'verification')
+          return reply({
+            environment_name: 'Production',
+            project_name: project.name,
+            base_url: project.website_url,
+            normalized_origin: 'https://example.com',
+            status: verificationStatus,
+            authorized,
+            authorized_at: authorized ? '2025-01-01T00:00:00Z' : null,
+            authorization_terms_version: 'step-6',
+            verification_expires_at:
+              verificationStatus === 'verified' ? '2030-01-01T00:00:00Z' : null,
+            available_methods: ['dns', 'meta', 'file'],
+            active_challenge: activeChallenge,
+            eligibility: {
+              eligible: verificationStatus === 'verified',
+              reasons: ['verification_required'],
+            },
+          });
+        if (action === 'authorization') {
+          authorized = true;
+          return reply({ authorized });
+        }
+        if (action === 'authorization/revoke') {
+          authorized = false;
+          verificationStatus = 'revoked';
+          activeChallenge = null;
+          return reply({ authorized });
+        }
+        if (action === 'verification/challenges') {
+          const method = route.request().postDataJSON().method;
+          verificationStatus = 'pending';
+          activeChallenge = {
+            id: 'challenge-id',
+            verification_method: method,
+            expires_at: '2030-01-01T00:00:00Z',
+            status: 'pending',
+          };
+          const proof =
+            method === 'dns'
+              ? {
+                  record_name: '_bugpilot-verification.example.com',
+                  value: 'bugpilot-verification=dns-proof',
+                }
+              : method === 'meta'
+                ? {
+                    url: 'https://example.com/',
+                    value: '<meta name="bugpilot-verification" content="meta-proof">',
+                  }
+                : {
+                    url: 'https://example.com/.well-known/bugpilot-verification.txt',
+                    filename: 'bugpilot-verification.txt',
+                    value: 'bugpilot-verification=file-proof',
+                  };
+          return reply({ ...activeChallenge, proof }, 201);
+        }
+        if (action === 'verification/challenges/challenge-id/verify') {
+          verificationAttempts++;
+          verificationStatus = verificationAttempts === 1 ? 'failed' : 'verified';
+          const message = verificationStatus === 'failed' ? 'The proof did not match.' : null;
+          if (activeChallenge && verificationStatus === 'verified')
+            activeChallenge.status = 'verified';
+          verificationHistory.unshift({
+            id: String(verificationAttempts),
+            verification_method: activeChallenge?.verification_method ?? 'dns',
+            status: verificationStatus,
+            created_at: '2025-01-01T00:00:00Z',
+            safe_error_message: message,
+          });
+          return reply({ status: verificationStatus, message });
+        }
+        if (action === 'verification/revoke') {
+          verificationStatus = 'revoked';
+          activeChallenge = null;
+          return reply({ status: verificationStatus });
+        }
+        if (action === 'verification/history')
+          return reply({ items: verificationHistory, page: 1, has_more: false });
+      }
+      if (resource === 'environments/primary') return reply(environments[0]);
       if (resource === 'overview')
         return reply({ project, environments, activity: [], testing_preferences: testing });
       if (resource === 'environments') {
@@ -378,9 +483,9 @@ test('converts a website draft and manages its project without visiting the webs
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Create project', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Release Portal', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Verify website' }).click();
-  await expect(page.getByRole('dialog', { name: /Step 6/ })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Verify website' }).click();
+  await expect(page.getByRole('heading', { name: 'Website verification' })).toBeVisible();
+  await page.goBack();
   await page.getByRole('link', { name: 'Environments', exact: true }).click();
   await page.getByRole('button', { name: 'Add environment' }).click();
   await page.getByLabel('Environment name').fill('Preview');
@@ -398,15 +503,19 @@ test('converts a website draft and manages its project without visiting the webs
     .fill('https://example.com, https://example.org');
   await scope.getByRole('button', { name: 'Save changes' }).click();
   await expect(scope.getByText('Changes saved.')).toBeVisible();
-  await page.getByRole('button', { name: /^archive project$/i }).first().click();
+  await page
+    .getByRole('button', { name: /^archive project$/i })
+    .first()
+    .click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /^archive project$/i })
     .click();
-  await expect(
-    page.getByRole('button', { name: /^restore project$/i }).first()
-  ).toBeVisible();
-  await page.getByRole('button', { name: /^restore project$/i }).first().click();
+  await expect(page.getByRole('button', { name: /^restore project$/i }).first()).toBeVisible();
+  await page
+    .getByRole('button', { name: /^restore project$/i })
+    .first()
+    .click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /^restore project$/i })
@@ -436,4 +545,58 @@ test('project directory hides create controls from a read-only workspace member'
   await expect(page.getByRole('link', { name: 'Create project', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Continue setup' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
+});
+
+test('manages verification challenges, proof instructions, attempts and revocation', async ({
+  page,
+  context,
+}) => {
+  await stub(page);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(
+    '/dashboard/projects/eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee/environments/primary/verification'
+  );
+  await expect(page.getByRole('heading', { name: 'Website verification' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Generate challenge' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /I control this environment/ }).check();
+  await page.getByRole('button', { name: 'Declare authorization' }).click();
+  await page.getByRole('button', { name: 'Generate challenge' }).click();
+  await page.getByRole('button', { name: 'Copy TXT value' }).click();
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'bugpilot-verification=dns-proof'
+  );
+  await page.getByLabel('Verification method').selectOption('meta');
+  await page.getByRole('button', { name: 'Replace challenge' }).click();
+  await expect(page.getByText(/<meta name=/)).toBeVisible();
+  await page.getByLabel('Verification method').selectOption('file');
+  await page.getByRole('button', { name: 'Replace challenge' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download verification file' }).click();
+  expect((await download).suggestedFilename()).toBe('bugpilot-verification.txt');
+  await page.getByRole('button', { name: 'Verify now' }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'The proof did not match.' })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Verify now' }).click();
+  await expect(
+    page.getByText('Authorization, verification, and scope requirements are met.')
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Revoke verification' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm revocation' }).click();
+  await expect(page.getByText('revoked', { exact: true })).toBeVisible();
+  await expect(page.getByText(/HTML verification file · verified/)).toBeVisible();
+});
+
+test('read-only members can see verification history without management controls', async ({
+  page,
+}) => {
+  await stub(page, { viewer: true });
+  await page.goto(
+    '/dashboard/projects/eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee/environments/primary/verification'
+  );
+  await expect(page.getByRole('heading', { name: 'Verification history' })).toBeVisible();
+  await expect(page.getByText('No verification attempts yet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Generate challenge' })).toHaveCount(0);
 });

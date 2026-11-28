@@ -18,10 +18,9 @@ For a fresh Supabase database, run Alembic as the migration owner. Migration 000
 ```sh
 cd backend
 python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-alembic upgrade head
-uvicorn app.main:app --reload
+./.venv/bin/python -m pip install -r requirements.txt
+./.venv/bin/python -m alembic upgrade head
+./.venv/bin/python -m uvicorn app.main:app --reload --port 8000
 ```
 
 ```sh
@@ -33,6 +32,8 @@ pnpm dev
 The dashboard runs at `http://localhost:3000/dashboard`. The API uses port 8000. Workspace routes authorize each request in FastAPI, and RLS blocks direct browser access to the workspace-domain tables. Use a dedicated server-side database role with workspace-table grants and RLS bypass, or use the managed database owner for local development. Grant the runtime role read and insert access to activity logs and read access to the required fields of `auth.users`. The in-process API rate limiter is per instance. Apply shared rate limits at ingress when deploying multiple instances.
 
 Workspace and profile avatars accept HTTP(S) image URLs. Project settings store an optional avatar URL and use initials in the current UI. Project creation and configuration do not resolve DNS or fetch user-specified websites. Run `alembic upgrade head` to apply the Step 5 migration. If you use a dedicated API database role, extend its table grants to the new project and environment tables, tag records, and project configuration tables.
+
+Use the explicit virtual environment interpreter for backend commands. On macOS, shell commands such as `alembic` and `uvicorn` can resolve to an older Python installation.
 
 ## Verification
 
@@ -57,3 +58,7 @@ pnpm test:e2e
 See [Step 4 API documentation](docs/step-4-api.md) and [backend setup](backend/README.md).
 
 See [Step 5 project API](docs/step-5-api.md) and the [Step 5 file inventory](docs/step-5-files.md).
+
+## Website authorization and verification
+
+Step 6 adds per-environment authorization, DNS TXT challenges, optional bounded HTTP proof methods, verification history, revocation, expiration, and testing eligibility checks. Apply migration `0005` and follow the [verification setup, API, and egress documentation](docs/step-6-verification.md). The HTTP methods remain disabled until deployment network controls are configured and verified. The [Step 6 file inventory](docs/step-6-files.md) lists the changed files.

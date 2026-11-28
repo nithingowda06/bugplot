@@ -47,6 +47,15 @@ class Settings(BaseSettings):
                 return [origin.strip() for origin in v.split(",")]
         return v
 
+    verification_challenge_hours: int = Field(48, ge=1, le=168)
+    verification_validity_days: int = Field(90, ge=1, le=365)
+    verification_challenges_per_hour: int = Field(10, ge=1, le=100)
+    verification_attempts_per_hour: int = Field(12, ge=1, le=120)
+    verification_dns_attempts_per_hour: int = Field(12, ge=1, le=120)
+    verification_http_attempts_per_hour: int = Field(6, ge=1, le=120)
+    verification_dns_resolver: str | None = None
+    verification_http_enabled: bool = False
+
     # Logging
     log_level: str = "INFO"
 

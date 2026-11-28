@@ -9,7 +9,12 @@ from app.dependencies.project import require_environment_access
 from app.dependencies.workspace import Db, User
 from app.models.project import ProjectEnvironment as Environment
 from app.schemas.project import EnvironmentCreate, EnvironmentType, EnvironmentUpdate, Status
+from app.services.verification_service import active_challenge, effective_status, effective_status_expression, invalidate
 from app.services.project_service import archive_environment, ensure_environment_name, environment_values, event, fields
+
+async def environment_fields(db, row):
+    return {**fields(row), "verification_status": effective_status(row, await active_challenge(db, row))}
+
 
 router = APIRouter(prefix="/projects/{project_id}/environments")
 
@@ -24,14 +29,14 @@ async def environments(project: Read, db: Db, q: Search = None, environment_type
         query = query.where(Environment.environment_type == environment_type)
     if status:
         query = query.where(Environment.status == status)
-    rows = (await db.scalars(query.order_by(Environment.is_default.desc(), Environment.name, Environment.id)
+    rows = (await db.execute(query.add_columns(effective_status_expression(Environment)).order_by(Environment.is_default.desc(), Environment.name, Environment.id)
                             .offset((page-1)*limit).limit(limit+1))).all()
-    return {"items": [fields(row) for row in rows[:limit]], "page": page, "has_more": len(rows)>limit}
+    return {"items": [{**fields(row), "verification_status": status} for row, status in rows[:limit]], "page": page, "has_more": len(rows)>limit}
 
 
 @router.get("/{environment_id}")
 async def detail(environment_id: UUID, project: Read, db: Db):
-    return fields(await require_environment_access(db, project, environment_id))
+    return await environment_fields(db, await require_environment_access(db, project, environment_id))
 
 
 @router.post("", status_code=201)
@@ -53,8 +58,8 @@ async def edit(environment_id: UUID, data: EnvironmentUpdate, request: Request, 
     if "name" in changes:
         await ensure_environment_name(db, project.id, changes["name"], row.id)
     if "base_url" in changes and changes["base_url"] != row.normalized_base_url:
-        row.verification_status = "unverified"
-        row.verified_at = None
+        await invalidate(db, row, status="unverified", revoke_authorization=changes["normalized_origin"] != row.normalized_origin)
+        await event(db, project, UUID(user.id), request, "verification.invalidated")
     for field, value in changes.items():
         setattr(row, field, value)
     await db.flush()
@@ -83,6 +88,7 @@ async def archive(environment_id: UUID, request: Request, project: Write, db: Db
     row = await require_environment_access(db, project, environment_id)
     if row.status == "active":
         changed = await archive_environment(db, row)
+        await invalidate(db, row)
         await event(db, project, UUID(user.id), request, "environment.archived")
         if changed:
             await event(db, project, UUID(user.id), request, "environment.default_changed")

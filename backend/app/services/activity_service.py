@@ -9,11 +9,14 @@ from app.models.profile import Profile
 
 
 def record_activity(db, actor_id: UUID, event: str, resource_type: str, resource_id: UUID,
-                    *, workspace_id=None, request_id=None, changed_fields=()):
+                    *, workspace_id=None, request_id=None, changed_fields=(), environment_id: UUID | None = None):
+    details = {"changed_fields": sorted(changed_fields)} if changed_fields else {}
+    if environment_id:
+        details["environment_id"] = str(environment_id)
     db.add(ActivityLog(
         actor_user_id=actor_id, workspace_id=workspace_id, event_type=event,
         resource_type=resource_type, resource_id=resource_id,
-        request_id=request_id, details={"changed_fields": sorted(changed_fields)} if changed_fields else {},
+        request_id=request_id, details=details,
     ))
 
 
